@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FluxoNav — бета-тест</title>
+<meta name="description" content="Как стать тестировщиком FluxoNav: 3 шага, 2 минуты.">
+<style>
+:root{--bg:#07131f;--card:#10243a;--line:rgba(255,255,255,.14);--text:#eef6ff;--dim:#a9c3dc;--amber:#F2A23A;--amber2:#F7BE68;--ok:#6EE7A8}
+*{box-sizing:border-box}
+body{margin:0;font:17px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--text);
+ background:radial-gradient(900px 600px at 80% -10%,#1d5a8a 0%,#0c2a47 40%,var(--bg) 75%) fixed;min-height:100vh}
+.wrap{max-width:640px;margin:0 auto;padding:22px 16px 48px}
+.top{display:flex;align-items:center;gap:14px}
+.top svg{width:64px;height:64px;border-radius:16px;flex:none;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+h1{font-size:28px;line-height:1.15;margin:0}
+.sub{color:var(--dim);margin:2px 0 0}
+.lang{margin-left:auto;align-self:flex-start;display:flex;gap:6px}
+.lang button{background:transparent;color:var(--dim);border:1px solid var(--line);border-radius:20px;padding:4px 10px;font:inherit;font-size:14px;cursor:pointer}
+.lang button.on{color:#111;background:var(--amber2);border-color:var(--amber2)}
+.lead{margin:22px 0 8px;font-size:19px}
+.need{color:var(--dim);font-size:15px;margin:0 0 18px}
+.step{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px;margin:14px 0;position:relative}
+.n{position:absolute;left:-10px;top:-10px;width:36px;height:36px;border-radius:50%;background:var(--amber);color:#111;font-weight:800;
+ display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+.step h2{margin:0 0 6px;font-size:21px}
+.step p{margin:6px 0;color:var(--dim)}
+.step b{color:var(--text)}
+a.btn{display:block;text-align:center;text-decoration:none;margin-top:12px;padding:16px;border-radius:16px;font-weight:700;font-size:19px;
+ background:var(--amber);color:#111;box-shadow:0 6px 18px rgba(242,162,58,.35)}
+a.btn:active{transform:translateY(1px)}
+.warn{border-left:4px solid var(--amber);padding:2px 0 2px 12px;margin:10px 0 0;color:var(--text)}
+details{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:18px;padding:12px 16px;margin-top:18px}
+summary{cursor:pointer;font-weight:700}
+details li{margin:8px 0;color:var(--dim)}
+.thanks{text-align:center;color:var(--dim);margin-top:26px}
+.feat{display:none;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0 8px}
+html[lang=ru] .feat[data-l=ru],html[lang=en] .feat[data-l=en]{display:grid}
+.feat div{background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:15px;line-height:1.3;color:var(--dim)}
+.feat b{display:block;color:var(--text);font-size:16px;margin-bottom:2px}
+.plus{text-align:center;color:var(--amber2);font-weight:700;font-size:15px;margin:4px 0 18px}
+.ok{color:var(--ok)}
+[data-l]{display:none}
+html[lang=ru] [data-l=ru],html[lang=en] [data-l=en]{display:block}
+html[lang=ru] span[data-l=ru],html[lang=en] span[data-l=en]{display:inline}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <div class="top">
+  <svg viewBox="6 6 96 96" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="s" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0E2A5C"/><stop offset="1" stop-color="#050F24"/></linearGradient><radialGradient id="p" cx="46" cy="44" r="34" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#6CC0FF"/><stop offset=".5" stop-color="#2A7BE0"/><stop offset="1" stop-color="#123E99"/></radialGradient></defs><rect x="-20" y="-20" width="148" height="148" fill="url(#s)"/><g transform="rotate(-18 54 54)"><path d="M19,54 A35,11 0 0,1 89,54" fill="none" stroke="#8FD3FF" stroke-opacity=".4" stroke-width="1.6"/></g><path d="M54,25a29,29 0 1,1 0,58a29,29 0 1,1 0,-58z" fill="#4FA8FF" fill-opacity=".2"/><path d="M54,28a26,26 0 1,1 0,52a26,26 0 1,1 0,-52z" fill="url(#p)"/><g transform="rotate(-18 54 54)"><path d="M89,54 A35,11 0 0,1 19,54" fill="none" stroke="#9FD8FF" stroke-opacity=".85" stroke-width="1.8"/></g><path d="M54,32 L68,72 L54,64 L40,72 Z" fill="#F2A23A" stroke="#0B1A13" stroke-width="2.2" stroke-linejoin="round"/><path d="M54,34.5 L54,63 L41.8,69.8 Z" fill="#F7BE68"/></svg>
+  <div>
+   <h1>FluxoNav</h1>
+   <p class="sub"><span data-l="ru">Бета-тест навигатора</span><span data-l="en">Navigator beta test</span></p>
+  </div>
+  <div class="lang"><button id="bru" onclick="setL('ru')">RU</button><button id="ben" onclick="setL('en')">EN</button></div>
+ </div>
+
+ <p class="lead" data-l="ru">Офлайн-карты, маршруты и голосовое ведение на телефоне и часах. Помогите проверить приложение перед выпуском — <b>3 шага, 2 минуты</b>.</p>
+ <p class="lead" data-l="en">Offline maps, routes and voice guidance on your phone and watch. Help us test it before the release — <b>3 steps, 2 minutes</b>.</p>
+ <div class="feat" data-l="ru">
+  <div><b>🗺️ Офлайн-карты</b>всего мира: страна или только ваш регион</div>
+  <div><b>🔊 Ведёт голосом</b>по поворотам, картинка развязки, съезд с кольца</div>
+  <div><b>🎤 Поиск голосом</b>на 20+ языках: адреса, заправки, аптеки</div>
+  <div><b>🚗 Любой транспорт</b>машина, мото, кемпер, вело, пешком</div>
+  <div><b>📷 Камеры и знаки</b>ограничения скорости и опасности впереди</div>
+  <div><b>⌚ Часы Wear OS</b>карта и подсказки на запястье — скоро в Play</div>
+ </div>
+ <div class="feat" data-l="en">
+  <div><b>🗺️ Offline maps</b>of the whole world: a country or just your region</div>
+  <div><b>🔊 Voice guidance</b>turn by turn, junction pictures, roundabout exits</div>
+  <div><b>🎤 Voice search</b>in 20+ languages: addresses, fuel, pharmacies</div>
+  <div><b>🚗 Any vehicle</b>car, motorcycle, camper, bike, on foot</div>
+  <div><b>📷 Cameras & signs</b>speed limits and hazards ahead</div>
+  <div><b>⌚ Wear OS watch</b>map and guidance on your wrist — soon in Play</div>
+ </div>
+ <p class="plus" data-l="ru">Без интернета · без аккаунта · без рекламы и слежки</p>
+ <p class="plus" data-l="en">Works offline · no account · no ads, no tracking</p>
+ <p class="need" data-l="ru">Нужен телефон Android (iPhone не подойдёт). Часы Wear OS — по желанию.</p>
+ <p class="need" data-l="en">You need an Android phone (not an iPhone). A Wear OS watch is optional.</p>
+ <p class="warn" data-l="ru">Открыли эту страницу из Facebook или мессенджера? Нажмите <b>⋮ → «Открыть в Chrome»</b>: во встроенном браузере вы не вошли в свой Google-аккаунт, и шаги не сработают.</p>
+ <p class="warn" data-l="en">Opened this page from Facebook or a messenger? Tap <b>⋮ → “Open in Chrome”</b>: the built-in browser is not signed in to your Google account, and the steps will not work.</p>
+
+ <div class="step"><div class="n">1</div>
+  <div data-l="ru"><h2>Вступите в группу тестировщиков</h2>
+   <p>Откроется страница Google Групп — нажмите <b>«Вступить в группу»</b>.</p>
+   <p class="warn">Важно: тем же Google-аккаунтом, что и в <b>Play Маркете</b> на телефоне. Проверить: Play Маркет → значок профиля справа вверху.</p></div>
+  <div data-l="en"><h2>Join the testers group</h2>
+   <p>A Google Groups page opens — tap <b>“Join group”</b>.</p>
+   <p class="warn">Important: use the same Google account as in the <b>Play Store</b> on your phone. To check: Play Store → your profile icon at the top right.</p></div>
+  <a class="btn" href="https://groups.google.com/g/fluxodial-tefluxodial-testerssters" target="_blank" rel="noopener"><span data-l="ru">1 · Вступить в группу</span><span data-l="en">1 · Join the group</span></a>
+ </div>
+
+ <div class="step"><div class="n">2</div>
+  <div data-l="ru"><h2>Станьте тестировщиком</h2>
+   <p>На странице теста нажмите <b>«Стать тестировщиком»</b>.</p>
+   <p class="warn">Пишет «недоступно»? Подождите 10–15 минут после шага 1 и откройте снова — тем же аккаунтом.</p></div>
+  <div data-l="en"><h2>Become a tester</h2>
+   <p>On the test page tap <b>“Become a tester”</b>.</p>
+   <p class="warn">It says “not available”? Wait 10–15 minutes after step 1 and open it again — with the same account.</p></div>
+  <a class="btn" href="https://play.google.com/apps/testing/fi.sarmat.trailnav" target="_blank" rel="noopener"><span data-l="ru">2 · Стать тестировщиком</span><span data-l="en">2 · Become a tester</span></a>
+ </div>
+
+ <div class="step"><div class="n">3</div>
+  <div data-l="ru"><h2>Установите FluxoNav</h2>
+   <p>Откроется Google Play — нажмите <b>«Установить»</b>. Ставьте только по этой кнопке: в поиске Play приложение во время теста может не находиться.</p>
+   <p>Версия для часов Wear OS появится в Google Play чуть позже — сообщу отдельно.</p></div>
+  <div data-l="en"><h2>Install FluxoNav</h2>
+   <p>Google Play opens — tap <b>“Install”</b>. Use this button: during the test the app may not show up in Play search.</p>
+   <p>The Wear OS watch version will come to Google Play a little later — I will let you know.</p></div>
+  <a class="btn" href="https://play.google.com/store/apps/details?id=fi.sarmat.trailnav" target="_blank" rel="noopener"><span data-l="ru">3 · Установить из Google Play</span><span data-l="en">3 · Install from Google Play</span></a>
+ </div>
+
+ <div class="step" style="background:rgba(110,231,168,.08)">
+  <div data-l="ru"><h2 class="ok">Готово! Последнее</h2>
+   <p>Пожалуйста, <b>не удаляйте приложение 14 дней</b> и откройте его несколько раз — так Google засчитывает тест. Нашли ошибку или есть идея? В приложении: <b>Настройки → Обратная связь</b>.</p></div>
+  <div data-l="en"><h2 class="ok">Done! One last thing</h2>
+   <p>Please <b>keep the app for 14 days</b> and open it a few times — that is how Google counts the test. Found a bug or have an idea? In the app: <b>Settings → Feedback</b>.</p></div>
+ </div>
+
+ <details><summary><span data-l="ru">Не получается? Частые ошибки</span><span data-l="en">Stuck? Common mistakes</span></summary>
+  <ul data-l="ru">
+   <li><b>Страница открыта внутри Facebook.</b> ⋮ → «Открыть в Chrome», и все шаги — там.</li>
+   <li><b>Разные аккаунты.</b> В браузере открыт один Google-аккаунт, а в Play Маркете другой. Откройте шаги 1 и 2 тем аккаунтом, что в Play Маркете (значок профиля → сменить аккаунт).</li>
+   <li><b>Шаг 2 раньше шага 1.</b> Сначала группа, потом страница теста.</li>
+   <li><b>«Приложение недоступно».</b> Подождите 10–15 минут после вступления в группу. Если не помогло — выйдите из группы и вступите снова.</li>
+   <li><b>Нет кнопки «Установить».</b> Проверьте, что на шаге 2 написано «Вы стали тестировщиком», и откройте кнопку 3 снова.</li>
+   <li><b>FluxoNav уже стоит из файла (APK).</b> Версия из Google Play подписана другим ключом, поэтому поверх не встанет. Сохраните места (Места → Экспорт), удалите старую версию с телефона, потом установите из Google Play.</li>
+   <li><b>iPhone.</b> FluxoNav пока только для Android и Wear OS.</li>
+  </ul>
+  <ul data-l="en">
+   <li><b>The page is open inside Facebook.</b> ⋮ → “Open in Chrome”, and do all steps there.</li>
+   <li><b>Different accounts.</b> The browser uses one Google account and the Play Store another. Open steps 1 and 2 with the Play Store account (profile icon → switch account).</li>
+   <li><b>Step 2 before step 1.</b> First the group, then the test page.</li>
+   <li><b>“App not available”.</b> Wait 10–15 minutes after joining the group. If that does not help, leave the group and join again.</li>
+   <li><b>No “Install” button.</b> Make sure step 2 says “You are a tester”, then open button 3 again.</li>
+   <li><b>FluxoNav is already installed from a file (APK).</b> The Google Play version is signed with a different key, so it cannot install over it. Save your places (Places → Export), uninstall the old version from the phone, then install from Google Play.</li>
+   <li><b>iPhone.</b> FluxoNav is for Android and Wear OS only for now.</li>
+  </ul>
+ </details>
+
+ <p class="thanks"><span data-l="ru">Спасибо, что помогаете! — Сергей, FluxoDial</span><span data-l="en">Thank you for helping! — Sergei, FluxoDial</span></p>
+</div>
+<script>
+function setL(l){document.documentElement.lang=l;document.getElementById('bru').className=l=='ru'?'on':'';document.getElementById('ben').className=l=='en'?'on':'';try{localStorage.setItem('fnl',l)}catch(e){}}
+var l=null;try{l=localStorage.getItem('fnl')}catch(e){}
+if(!l){var n=(navigator.language||'en').toLowerCase();l=(n.startsWith('ru')||n.startsWith('uk')||n.startsWith('be')||n.startsWith('kk'))?'ru':'en'}
+setL(l);
+</script>
+</body>
+</html>
