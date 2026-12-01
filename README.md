@@ -24,6 +24,8 @@ made from OpenStreetMap data, in the Mapsforge format.
 2. its regions — OpenStreetMap's own administrative boundaries at the country's level
    ([`tools/regions.py`](tools/regions.py) `split`);
 3. each region cut out with osmium; land and sea added from osmdata.openstreetmap.de (`land`);
-4. each written as a Mapsforge map (osmosis + mapsforge-map-writer 0.25.0, the standard tag mapping, label positions);
+4. each written as a Mapsforge map (osmosis + mapsforge-map-writer 0.25.0, label positions; the writer's standard tag
+   mapping with the street of an address kept on houses and address points — [`tools/tag_mapping.py`](tools/tag_mapping.py),
+   for the app's offline address search);
 5. published as a release `<country>-<date>`; `catalog.json` in the release `catalog` lists the latest maps of every
    country (names, boxes, sizes, sha256, addresses).
