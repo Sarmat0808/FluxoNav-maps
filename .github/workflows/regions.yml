@@ -5,8 +5,11 @@ name: Regional maps
 #  2. «map»: every region on a runner of its own (at the same time), its map uploaded to «<country>-<date>» as soon as
 #     it is written (the progress is seen in that release);
 #  3. «catalog»: catalog.json in the release «catalog» lists the latest maps of every country; the working release goes.
+#     A region whose map was not written this time keeps its map from before in the catalogue (nothing goes missing).
 # «only» (a region's id, e.g. fi-north-savo): a test of one region — its map goes to the release «test-<id>», the
 # catalogue (what the app downloads) does not change.
+# «regions» (ids with commas, e.g. fi-satakunta,fi-south-karelia): only these regions are made again — into the
+# country's release of today (made if there is none; never emptied) and into the catalogue; the others stay as they are.
 # The houses keep their street (addr:street, tools/tag_mapping.py): the app's offline address search reads it.
 on:
   workflow_dispatch:
@@ -19,6 +22,10 @@ on:
         description: "Only this region, as a test into the release test-<id> (the catalogue stays): e.g. fi-north-savo"
         required: false
         default: ""
+      regions:
+        description: "Only these regions, into the catalogue (ids with commas): e.g. fi-satakunta,fi-south-karelia"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -27,6 +34,7 @@ env:
   GH_TOKEN: ${{ github.token }}
   COUNTRY: ${{ inputs.country }}
   ONLY: ${{ inputs.only }}
+  REGIONS: ${{ inputs.regions }}
 
 jobs:
   split:
@@ -59,9 +67,15 @@ jobs:
           osmium tags-filter country.osm.pbf r/boundary=administrative -o boundaries.osm.pbf --overwrite
           osmium export boundaries.osm.pbf -o boundaries.geojson -f geojson --geometry-types=polygon --overwrite
           python3 tools/regions.py split boundaries.geojson "$COUNTRY" out
-          if [ -n "$ONLY" ]; then
-            # a test of one region: the others are not cut out
-            python3 -c "import json,os; r=[x for x in json.load(open('out/regions.json')) if x['id']==os.environ['ONLY']]; assert r, 'no region ' + os.environ['ONLY']; json.dump(r, open('out/regions.json', 'w'), ensure_ascii=False)"
+          if [ -n "$ONLY" ] || [ -n "$REGIONS" ]; then
+            # a test of one region, or some regions made again: the others are not cut out
+            python3 -c "
+          import json, os
+          want = [i.strip() for i in (os.environ['ONLY'] or os.environ['REGIONS']).split(',') if i.strip()]
+          r = [x for x in json.load(open('out/regions.json')) if x['id'] in want]
+          missing = sorted(set(want) - {x['id'] for x in r})
+          assert not missing, 'no region ' + ', '.join(missing)
+          json.dump(r, open('out/regions.json', 'w'), ensure_ascii=False)"
           fi
           # One region at a time: all of them in one pass needs more memory than a runner has.
           for id in $(python3 -c "import json; print(' '.join(r['id'] for r in json.load(open('out/regions.json'))))"); do
@@ -92,11 +106,15 @@ jobs:
           gh release delete "$WORK" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$WORK" out/regions.json out/*.osm.pbf out/*-land.osm.gz --title "$WORK (temporary)" \
             --notes "Temporary pieces of the regional maps' build; removed when it ends." --latest=false --prerelease
-          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
           if [ -n "$ONLY" ]; then
+            gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
             gh release create "$TAG" out/regions.json --title "$TAG (test)" --latest=false --prerelease \
               --notes "A test map ($ONLY), not in the catalogue. Map data © OpenStreetMap contributors, ODbL 1.0 — openstreetmap.org/copyright"
+          elif [ -n "$REGIONS" ] && gh release view "$TAG" > /dev/null 2>&1; then
+            # today's release of the country is there: its other maps stay, these are written over
+            gh release upload "$TAG" out/regions.json --clobber
           else
+            [ -n "$REGIONS" ] || gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
             gh release create "$TAG" out/regions.json --title "$TAG" --latest=false \
               --notes "Regional maps ($COUNTRY). Map data © OpenStreetMap contributors, ODbL 1.0 — openstreetmap.org/copyright"
           fi
@@ -125,11 +143,12 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq osmium-tool > /dev/null
-          curl -sfL --retry 5 --retry-all-errors --retry-delay 10 -o osmosis.zip https://github.com/openstreetmap/osmosis/releases/download/0.49.2/osmosis-0.49.2.zip
+          # 01.12.2026: a download here failed after 5 quick tries (HTTP error) — longer tries now
+          curl -sfL --retry 12 --retry-all-errors --retry-delay 20 -o osmosis.zip https://github.com/openstreetmap/osmosis/releases/download/0.49.2/osmosis-0.49.2.zip
           unzip -q osmosis.zip -d osmosis
           LIB=$(dirname "$(find osmosis -name 'osmosis-core-*.jar' | head -1)")
           JAR="$LIB/mapsforge-map-writer-0.25.0-jar-with-dependencies.jar"
-          curl -sfL --retry 5 --retry-all-errors --retry-delay 10 -o "$JAR" \
+          curl -sfL --retry 12 --retry-all-errors --retry-delay 20 -o "$JAR" \
             https://repo1.maven.org/maven2/org/mapsforge/mapsforge-map-writer/0.25.0/mapsforge-map-writer-0.25.0-jar-with-dependencies.jar
           echo "LIB=$LIB" >> "$GITHUB_ENV"
           # The writer's own tag mapping with the street of an address kept (tools/tag_mapping.py).
@@ -146,8 +165,13 @@ jobs:
           WORK: ${{ needs.split.outputs.work }}
         run: |
           mkdir -p out maps
-          gh release download "$WORK" -D out -p regions.json -p "$ID.osm.pbf" -p "$ID-land.osm.gz"
-          gunzip "out/$ID-land.osm.gz"
+          # 01.12.2026: GitHub answered «HTTP 500» once to two regions' downloads — tried again a few times now
+          for n in 1 2 3 4 5 6; do
+            gh release download "$WORK" -D out --clobber -p regions.json -p "$ID.osm.pbf" -p "$ID-land.osm.gz" && break
+            [ "$n" = 6 ] && exit 1
+            echo "download failed ($n), again in 30 s"; sleep 30
+          done
+          gunzip -f "out/$ID-land.osm.gz"
           box=$(python3 -c "import json,os; r=[x for x in json.load(open('out/regions.json')) if x['id']==os.environ['ID']][0]; print(','.join(str(v) for v in r['box']))")
           osmium merge "out/$ID.osm.pbf" "out/$ID-land.osm" -o "out/$ID-full.osm.pbf" --overwrite
           ls -la out
@@ -160,7 +184,11 @@ jobs:
               tag-conf-file="$TAGMAP" tag-values=true \
               comment="FluxoNav map: $ID. Map data (c) OpenStreetMap contributors, ODbL"
           ls -la "maps/$ID.map"
-          gh release upload "$TAG" "maps/$ID.map" --clobber
+          for n in 1 2 3 4 5 6; do
+            gh release upload "$TAG" "maps/$ID.map" --clobber && break
+            [ "$n" = 6 ] && exit 1
+            echo "upload failed ($n), again in 30 s"; sleep 30
+          done
 
   catalog:
     needs: [split, map]
@@ -175,7 +203,14 @@ jobs:
         run: |
           mkdir -p out maps old
           gh release download "$TAG" -D out -p regions.json
-          gh release download "$TAG" -D maps -p "*.map"
+          # only this run's regions (with «regions» the release holds other maps too)
+          for id in $(python3 -c "import json; print(' '.join(r['id'] for r in json.load(open('out/regions.json'))))"); do
+            for n in 1 2 3 4; do
+              gh release download "$TAG" -D maps --clobber -p "$id.map" && break
+              [ "$n" = 4 ] && echo "no map of $id this time"
+              sleep 20
+            done
+          done
           ls -la maps
           gh release download catalog -p catalog.json -D old 2>/dev/null || true
           python3 tools/regions.py catalog out maps "$TAG" "$GITHUB_REPOSITORY" old/catalog.json catalog.json

@@ -28,4 +28,5 @@ made from OpenStreetMap data, in the Mapsforge format.
    mapping with the street of an address kept on houses and address points — [`tools/tag_mapping.py`](tools/tag_mapping.py),
    for the app's offline address search);
 5. published as a release `<country>-<date>`; `catalog.json` in the release `catalog` lists the latest maps of every
-   country (names, boxes, sizes, sha256, addresses).
+   country (names, boxes, sizes, sha256, addresses). A region whose map was not written in a run keeps its map from
+   before in the catalogue; the input `regions` (ids with commas) makes only those regions again.

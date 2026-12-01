@@ -245,11 +245,23 @@ def catalog(out, maps, tag, repo, old_path, new_path):
         cat = json.load(open(old_path, encoding="utf-8"))
     except Exception:
         cat = {"version": 1, "countries": {}}
+    # A region not written this time (its runner failed, or only some regions were rebuilt) keeps its map from the
+    # catalogue before (its own release stays): the app finds each map by its own URL, so nothing goes missing.
+    new_ids = {i["id"] for i in items}
+    old_maps = cat.get("countries", {}).get(country, {}).get("maps", [])
+    kept = [m for m in old_maps if m.get("id") not in new_ids]
+    for m in kept:
+        print("kept from before:", m.get("id"), m.get("url"))
+    # the order as before; regions new to the catalogue after them
+    order = {}
+    for i in [m.get("id") for m in old_maps] + [r["id"] for r in regions]:
+        order.setdefault(i, len(order))
+    maps_all = sorted(items + kept, key=lambda m: order.get(m["id"], len(order)))
     cat["updated"] = datetime.date.today().isoformat()
-    cat.setdefault("countries", {})[country] = {"tag": tag, "date": datetime.date.today().isoformat(), "maps": items}
+    cat.setdefault("countries", {})[country] = {"tag": tag, "date": datetime.date.today().isoformat(), "maps": maps_all}
     with open(new_path, "w", encoding="utf-8") as w:
         json.dump(cat, w, ensure_ascii=False, indent=1)
-    print("%s: %d maps, %.1f MB" % (country, len(items), sum(i["size"] for i in items) / 1e6))
+    print("%s: %d maps written, %d kept from before, %.1f MB new" % (country, len(items), len(kept), sum(i["size"] for i in items) / 1e6))
 
 
 if __name__ == "__main__":
