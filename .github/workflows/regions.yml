@@ -48,7 +48,10 @@ jobs:
       - name: The country's OpenStreetMap data (Geofabrik)
         run: |
           path=$(python3 -c "import json,os; print(json.load(open('countries.json'))[os.environ['COUNTRY']]['geofabrik'])")
-          curl -sfL --retry 5 --retry-all-errors --retry-delay 10 -o country.osm.pbf "https://download.geofabrik.de/$path-latest.osm.pbf"
+          # Geofabrik once refused the connection for a minute (curl 7, 01.12.2026): longer retries, then the same
+          # OpenStreetMap data from the extracts of openstreetmap.fr
+          curl -sfL --retry 12 --retry-all-errors --retry-delay 30 -o country.osm.pbf "https://download.geofabrik.de/$path-latest.osm.pbf" \
+            || curl -sfL --retry 6 --retry-all-errors --retry-delay 30 -o country.osm.pbf "https://download.openstreetmap.fr/extracts/$path-latest.osm.pbf"
           ls -la country.osm.pbf
 
       - name: Its regions (OpenStreetMap's own boundaries)
