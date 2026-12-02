@@ -1,7 +1,8 @@
 name: Regional maps
 
 # A country's regions as Mapsforge maps (see README.md): run by hand for a country of countries.json.
-#  1. «split»: the country's data cut into its regions, with land and sea — the pieces go to a working release;
+#  1. «split»: the country's data cut into its regions, with land and sea — the pieces go to a working release, with
+#     the map writer (osmosis, mapsforge-map-writer) fetched once for all the regions;
 #  2. «map»: every region on a runner of its own (at the same time), its map uploaded to «<country>-<date>» as soon as
 #     it is written (the progress is seen in that release);
 #  3. «catalog»: catalog.json in the release «catalog» lists the latest maps of every country; the working release goes.
@@ -52,6 +53,27 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq osmium-tool gdal-bin > /dev/null
           osmium --version | head -1
+
+      - name: The map writer (osmosis, mapsforge-map-writer), fetched once for all the regions
+        run: |
+          # 01–02.12.2026: the runner of one region could not fetch them twice (HTTP errors for 4 minutes) while the
+          # others could — now they are fetched here once (from a mirror if need be) and go to the working release.
+          get() {  # get <file> <address>…: from the first address that gives it
+            f=$1; shift
+            for u in "$@"; do
+              curl -sSfL --retry 6 --retry-all-errors --retry-delay 20 -o "$f" "$u" && return 0
+              echo "not from $u"
+            done
+            return 1
+          }
+          mkdir -p writer
+          get writer/osmosis.zip https://github.com/openstreetmap/osmosis/releases/download/0.49.2/osmosis-0.49.2.zip
+          W=org/mapsforge/mapsforge-map-writer/0.25.0/mapsforge-map-writer-0.25.0-jar-with-dependencies.jar
+          get writer/mapsforge-map-writer.jar "https://repo1.maven.org/maven2/$W" \
+            "https://maven-central.storage-download.googleapis.com/maven2/$W" "https://repo.maven.apache.org/maven2/$W"
+          unzip -tq writer/osmosis.zip
+          unzip -tq writer/mapsforge-map-writer.jar
+          ls -la writer
 
       - name: The country's OpenStreetMap data (Geofabrik)
         run: |
@@ -104,7 +126,8 @@ jobs:
             WORK="work-$COUNTRY"
           fi
           gh release delete "$WORK" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "$WORK" out/regions.json out/*.osm.pbf out/*-land.osm.gz --title "$WORK (temporary)" \
+          gh release create "$WORK" out/regions.json out/*.osm.pbf out/*-land.osm.gz writer/osmosis.zip writer/mapsforge-map-writer.jar \
+            --title "$WORK (temporary)" \
             --notes "Temporary pieces of the regional maps' build; removed when it ends." --latest=false --prerelease
           if [ -n "$ONLY" ]; then
             gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
@@ -140,16 +163,22 @@ jobs:
           java-version: '17'
 
       - name: Tools (osmium, osmosis with the Mapsforge map writer)
+        env:
+          WORK: ${{ needs.split.outputs.work }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq osmium-tool > /dev/null
-          # 01.12.2026: a download here failed after 5 quick tries (HTTP error) — longer tries now
-          curl -sfL --retry 12 --retry-all-errors --retry-delay 20 -o osmosis.zip https://github.com/openstreetmap/osmosis/releases/download/0.49.2/osmosis-0.49.2.zip
+          # osmosis and the writer: fetched once by «split» into the working release (01–02.12.2026 the runner of one
+          # region could not fetch them from GitHub / Maven Central twice, with 4 minutes of tries)
+          for n in 1 2 3 4 5 6; do
+            gh release download "$WORK" --clobber -p osmosis.zip -p mapsforge-map-writer.jar && break
+            [ "$n" = 6 ] && exit 1
+            echo "download failed ($n), again in 30 s"; sleep 30
+          done
           unzip -q osmosis.zip -d osmosis
           LIB=$(dirname "$(find osmosis -name 'osmosis-core-*.jar' | head -1)")
           JAR="$LIB/mapsforge-map-writer-0.25.0-jar-with-dependencies.jar"
-          curl -sfL --retry 12 --retry-all-errors --retry-delay 20 -o "$JAR" \
-            https://repo1.maven.org/maven2/org/mapsforge/mapsforge-map-writer/0.25.0/mapsforge-map-writer-0.25.0-jar-with-dependencies.jar
+          mv mapsforge-map-writer.jar "$JAR"
           echo "LIB=$LIB" >> "$GITHUB_ENV"
           # The writer's own tag mapping with the street of an address kept (tools/tag_mapping.py).
           TM=$(unzip -Z1 "$JAR" | grep -E '(^|/)tag-mapping\.xml$' | head -1)
