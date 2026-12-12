@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FluxoNav — a place on the map</title>
+<meta name="description" content="A place sent from FluxoNav. Open it in Google Maps, another map app or FluxoNav — an offline navigator for phone and Wear OS watch.">
+<meta name="robots" content="noindex">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="FluxoNav">
+<meta property="og:title" content="FluxoNav — a place on the map">
+<meta property="og:description" content="Open it in Google Maps or FluxoNav — an offline navigator for phone and Wear OS watch.">
+<meta property="og:image" content="https://sarmat0808.github.io/FluxoNav-maps/p/preview.jpg">
+<meta property="og:image:width" content="1024">
+<meta property="og:image:height" content="500">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<!--
+  FluxoNav's own link for a place (app 3.96, Share.link): https://sarmat0808.github.io/FluxoNav-maps/p/#LAT,LON[,NAME]
+  The place is after «#», so it never reaches this server (browsers do not send it). Only the map picture comes from
+  OpenStreetMap, as with any map. «Открыть в FluxoNav» hands the place to the app on the phone (an Android intent,
+  nothing goes over the internet): https://sarmat0808.github.io/FluxoNav-maps/p/?ll=LAT,LON&n=NAME — Links.parse.
+-->
+<style>
+:root{--bg:#07131f;--card:#10243a;--line:rgba(255,255,255,.14);--text:#eef6ff;--dim:#a9c3dc;--amber:#F2A23A;--amber2:#F7BE68}
+*{box-sizing:border-box}
+body{margin:0;font:17px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--text);
+ background:radial-gradient(900px 600px at 80% -10%,#1d5a8a 0%,#0c2a47 40%,var(--bg) 75%) fixed;min-height:100vh}
+.wrap{max-width:560px;margin:0 auto;padding:18px 16px 40px}
+.top{display:flex;align-items:center;gap:12px}
+.top svg{width:48px;height:48px;border-radius:13px;flex:none;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.brand{font-weight:800;font-size:20px;line-height:1.1}
+.from{color:var(--dim);font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:16px;margin-top:16px}
+h1{font-size:26px;line-height:1.2;margin:0 0 6px;word-wrap:break-word}
+.co{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--dim);font-size:16px}
+.co span{font-variant-numeric:tabular-nums;color:var(--text)}
+.co button{background:transparent;color:var(--amber2);border:1px solid var(--line);border-radius:18px;padding:4px 12px;font:inherit;font-size:14px;cursor:pointer}
+.map{width:100%;height:260px;border:0;border-radius:16px;margin-top:12px;background:#0c2033;display:block}
+a.btn{display:block;text-align:center;text-decoration:none;margin-top:10px;padding:15px;border-radius:16px;font-weight:700;font-size:18px;
+ background:rgba(255,255,255,.08);color:var(--text);border:1px solid var(--line)}
+a.btn.main{background:var(--amber);color:#111;border-color:var(--amber);box-shadow:0 6px 18px rgba(242,162,58,.35)}
+a.btn:active{transform:translateY(1px)}
+.promo{margin-top:22px;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:20px;padding:16px}
+.promo p{margin:0;color:var(--dim)}
+.promo p b{color:var(--text)}
+.bad{color:var(--amber2);font-size:18px;margin:0}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <div class="top">
+  <svg viewBox="6 6 96 96" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="s" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0E2A5C"/><stop offset="1" stop-color="#050F24"/></linearGradient><radialGradient id="p" cx="46" cy="44" r="34" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#6CC0FF"/><stop offset=".5" stop-color="#2A7BE0"/><stop offset="1" stop-color="#123E99"/></radialGradient></defs><rect x="-20" y="-20" width="148" height="148" fill="url(#s)"/><g transform="rotate(-18 54 54)"><path d="M19,54 A35,11 0 0,1 89,54" fill="none" stroke="#8FD3FF" stroke-opacity=".4" stroke-width="1.6"/></g><path d="M54,25a29,29 0 1,1 0,58a29,29 0 1,1 0,-58z" fill="#4FA8FF" fill-opacity=".2"/><path d="M54,28a26,26 0 1,1 0,52a26,26 0 1,1 0,-52z" fill="url(#p)"/><g transform="rotate(-18 54 54)"><path d="M89,54 A35,11 0 0,1 19,54" fill="none" stroke="#9FD8FF" stroke-opacity=".85" stroke-width="1.8"/></g><path d="M54,32 L68,72 L54,64 L40,72 Z" fill="#F2A23A" stroke="#0B1A13" stroke-width="2.2" stroke-linejoin="round"/><path d="M54,34.5 L54,63 L41.8,69.8 Z" fill="#F7BE68"/></svg>
+  <div><div class="brand">FluxoNav</div><div class="from" id="from"></div></div>
+ </div>
+
+ <div class="card" id="place">
+  <h1 id="name"></h1>
+  <div class="co"><span id="coords"></span><button id="copy" type="button"></button></div>
+  <iframe class="map" id="map" title="OpenStreetMap" loading="lazy" referrerpolicy="no-referrer"></iframe>
+  <a class="btn main" id="gmaps" rel="noopener"></a>
+  <a class="btn hide" id="other"></a>
+  <a class="btn hide" id="fluxo"></a>
+ </div>
+ <div class="card hide" id="nothing"><p class="bad" id="bad"></p></div>
+
+ <div class="promo">
+  <p id="promo"></p>
+  <a class="btn main" id="play" href="https://play.google.com/store/apps/details?id=fi.sarmat.trailnav" rel="noopener"></a>
+ </div>
+</div>
+<script>
+// The words — the app's own where it has them (its «Рассказать друзьям» text, «Координаты»).
+var T = {
+ en:{place:"Place",from:"Sent from FluxoNav",copy:"Copy",copied:"Copied",gmaps:"Open in Google Maps",other:"Open in another map app",fluxo:"Open in FluxoNav",play:"Get it on Google Play",bad:"This link has no place in it — ask to send it again.",coords:"Coordinates",
+  promo:"FluxoNav — a navigator that works without internet, for your phone and Wear OS watch: maps, routes and voice guidance even where there's no signal."},
+ ru:{place:"Место",from:"Отправлено из FluxoNav",copy:"Скопировать",copied:"Скопировано",gmaps:"Открыть в Google Картах",other:"Открыть в другой карте",fluxo:"Открыть в FluxoNav",play:"Скачать в Google Play",bad:"В ссылке нет места — попросите отправить его ещё раз.",coords:"Координаты",
+  promo:"FluxoNav — навигатор без интернета для телефона и часов Wear OS: карты, маршруты и голос даже там, где нет связи."},
+ de:{place:"Ort",from:"Gesendet mit FluxoNav",copy:"Kopieren",copied:"Kopiert",gmaps:"In Google Maps öffnen",other:"In einer anderen Karten-App öffnen",fluxo:"In FluxoNav öffnen",play:"Bei Google Play herunterladen",bad:"In diesem Link ist kein Ort – bitte erneut senden lassen.",coords:"Koordinaten",
+  promo:"FluxoNav – ein Navigator ohne Internet für Telefon und Wear-OS-Uhr: Karten, Routen und Sprachansagen auch dort, wo es kein Netz gibt."},
+ fr:{place:"Lieu",from:"Envoyé depuis FluxoNav",copy:"Copier",copied:"Copié",gmaps:"Ouvrir dans Google Maps",other:"Ouvrir dans une autre appli de cartes",fluxo:"Ouvrir dans FluxoNav",play:"Disponible sur Google Play",bad:"Ce lien ne contient pas de lieu — demandez à le renvoyer.",coords:"Coordonnées",
+  promo:"FluxoNav — un navigateur sans Internet pour le téléphone et la montre Wear OS : cartes, itinéraires et guidage vocal même là où il n'y a pas de réseau."},
+ es:{place:"Lugar",from:"Enviado desde FluxoNav",copy:"Copiar",copied:"Copiado",gmaps:"Abrir en Google Maps",other:"Abrir en otra app de mapas",fluxo:"Abrir en FluxoNav",play:"Disponible en Google Play",bad:"Este enlace no contiene ningún lugar: pide que lo envíen de nuevo.",coords:"Coordenadas",
+  promo:"FluxoNav — un navegador sin Internet para el teléfono y el reloj Wear OS: mapas, rutas y guía por voz incluso donde no hay cobertura."},
+ uk:{place:"Місце",from:"Надіслано з FluxoNav",copy:"Скопіювати",copied:"Скопійовано",gmaps:"Відкрити в Google Картах",other:"Відкрити в іншій карті",fluxo:"Відкрити у FluxoNav",play:"Завантажити з Google Play",bad:"У посиланні немає місця — попросіть надіслати його ще раз.",coords:"Координати",
+  promo:"FluxoNav — навігатор без інтернету для телефона й годинника Wear OS: карти, маршрути й голосові підказки навіть там, де немає зв'язку."},
+ fi:{place:"Paikka",from:"Lähetetty FluxoNavista",copy:"Kopioi",copied:"Kopioitu",gmaps:"Avaa Google Mapsissa",other:"Avaa toisessa karttasovelluksessa",fluxo:"Avaa FluxoNavissa",play:"Lataa Google Playsta",bad:"Linkissä ei ole paikkaa – pyydä lähettämään se uudelleen.",coords:"Koordinaatit",
+  promo:"FluxoNav — navigaattori ilman internetiä puhelimeen ja Wear OS -kelloon: kartat, reitit ja puheopastus myös siellä, missä ei ole verkkoa."},
+ sv:{place:"Plats",from:"Skickat från FluxoNav",copy:"Kopiera",copied:"Kopierat",gmaps:"Öppna i Google Maps",other:"Öppna i en annan kartapp",fluxo:"Öppna i FluxoNav",play:"Ladda ned på Google Play",bad:"Länken innehåller ingen plats – be om att få den igen.",coords:"Koordinater",
+  promo:"FluxoNav – en navigator utan internet för telefonen och Wear OS-klockan: kartor, rutter och röstvägledning även där det saknas täckning."},
+ it:{place:"Luogo",from:"Inviato da FluxoNav",copy:"Copia",copied:"Copiato",gmaps:"Apri in Google Maps",other:"Apri in un'altra app di mappe",fluxo:"Apri in FluxoNav",play:"Disponibile su Google Play",bad:"Questo link non contiene un luogo: chiedi di inviarlo di nuovo.",coords:"Coordinate",
+  promo:"FluxoNav — un navigatore senza internet per telefono e orologio Wear OS: mappe, percorsi e guida vocale anche dove non c'è campo."},
+ et:{place:"Koht",from:"Saadetud FluxoNavist",copy:"Kopeeri",copied:"Kopeeritud",gmaps:"Ava Google Mapsis",other:"Ava muus kaardirakenduses",fluxo:"Ava FluxoNavis",play:"Laadi alla Google Playst",bad:"Selles lingis pole kohta – palu see uuesti saata.",coords:"Koordinaadid",
+  promo:"FluxoNav — internetita navigaator telefonile ja Wear OS-i kellale: kaardid, marsruudid ja häälteejuhised ka seal, kus levi pole."},
+ pl:{place:"Miejsce",from:"Wysłano z FluxoNav",copy:"Kopiuj",copied:"Skopiowano",gmaps:"Otwórz w Mapach Google",other:"Otwórz w innej aplikacji z mapami",fluxo:"Otwórz w FluxoNav",play:"Pobierz z Google Play",bad:"W tym linku nie ma miejsca — poproś o ponowne wysłanie.",coords:"Współrzędne",
+  promo:"FluxoNav — nawigator bez internetu na telefon i zegarek z Wear OS: mapy, trasy i komunikaty głosowe nawet tam, gdzie nie ma zasięgu."},
+ pt:{place:"Lugar",from:"Enviado pelo FluxoNav",copy:"Copiar",copied:"Copiado",gmaps:"Abrir no Google Maps",other:"Abrir em outro app de mapas",fluxo:"Abrir no FluxoNav",play:"Disponível no Google Play",bad:"Este link não tem um lugar — peça para enviarem de novo.",coords:"Coordenadas",
+  promo:"FluxoNav — um navegador sem internet para celular e relógio Wear OS: mapas, rotas e orientação por voz mesmo onde não há sinal."},
+ "pt-PT":{place:"Local",from:"Enviado a partir do FluxoNav",copy:"Copiar",copied:"Copiado",gmaps:"Abrir no Google Maps",other:"Abrir noutra aplicação de mapas",fluxo:"Abrir no FluxoNav",play:"Disponível no Google Play",bad:"Esta ligação não tem um local — peça para a enviarem de novo.",coords:"Coordenadas",
+  promo:"FluxoNav — um navegador sem internet para telemóvel e relógio Wear OS: mapas, rotas e orientação por voz mesmo onde não há rede."},
+ nl:{place:"Plaats",from:"Verstuurd met FluxoNav",copy:"Kopiëren",copied:"Gekopieerd",gmaps:"Openen in Google Maps",other:"Openen in een andere kaartapp",fluxo:"Openen in FluxoNav",play:"Ontdek het op Google Play",bad:"Deze link bevat geen plaats – vraag om hem opnieuw te sturen.",coords:"Coördinaten",
+  promo:"FluxoNav — een navigator zonder internet voor je telefoon en Wear OS-horloge: kaarten, routes en gesproken aanwijzingen, ook waar geen bereik is."},
+ cs:{place:"Místo",from:"Odesláno z FluxoNav",copy:"Kopírovat",copied:"Zkopírováno",gmaps:"Otevřít v Mapách Google",other:"Otevřít v jiné mapové aplikaci",fluxo:"Otevřít ve FluxoNav",play:"Stáhnout z Google Play",bad:"V odkazu není žádné místo – požádejte o nové odeslání.",coords:"Souřadnice",
+  promo:"FluxoNav — navigace bez internetu pro telefon a hodinky s Wear OS: mapy, trasy a hlasové pokyny i tam, kde není signál."},
+ sk:{place:"Miesto",from:"Odoslané z FluxoNav",copy:"Kopírovať",copied:"Skopírované",gmaps:"Otvoriť v Mapách Google",other:"Otvoriť v inej mapovej aplikácii",fluxo:"Otvoriť vo FluxoNav",play:"Stiahnuť z Google Play",bad:"V odkaze nie je žiadne miesto – požiadajte o nové odoslanie.",coords:"Súradnice",
+  promo:"FluxoNav — navigácia bez internetu pre telefón a hodinky s Wear OS: mapy, trasy a hlasové pokyny aj tam, kde nie je signál."},
+ hu:{place:"Hely",from:"FluxoNavból küldve",copy:"Másolás",copied:"Másolva",gmaps:"Megnyitás a Google Térképben",other:"Megnyitás másik térképalkalmazásban",fluxo:"Megnyitás a FluxoNavban",play:"Szerezd meg a Google Playen",bad:"Ebben a linkben nincs hely – kérd, hogy küldjék el újra.",coords:"Koordináták",
+  promo:"FluxoNav – internet nélküli navigáció telefonra és Wear OS órára: térképek, útvonalak és hangos navigáció ott is, ahol nincs térerő."},
+ da:{place:"Sted",from:"Sendt fra FluxoNav",copy:"Kopiér",copied:"Kopieret",gmaps:"Åbn i Google Maps",other:"Åbn i en anden kortapp",fluxo:"Åbn i FluxoNav",play:"Hent den på Google Play",bad:"Linket indeholder intet sted – bed om at få det sendt igen.",coords:"Koordinater",
+  promo:"FluxoNav – en navigator uden internet til telefonen og Wear OS-uret: kort, ruter og stemmevejledning, også hvor der ikke er dækning."},
+ el:{place:"Μέρος",from:"Στάλθηκε από το FluxoNav",copy:"Αντιγραφή",copied:"Αντιγράφηκε",gmaps:"Άνοιγμα στους Χάρτες Google",other:"Άνοιγμα σε άλλη εφαρμογή χαρτών",fluxo:"Άνοιγμα στο FluxoNav",play:"Διαθέσιμο στο Google Play",bad:"Αυτός ο σύνδεσμος δεν περιέχει μέρος — ζητήστε να σταλεί ξανά.",coords:"Συντεταγμένες",
+  promo:"FluxoNav — πλοηγός χωρίς διαδίκτυο για τηλέφωνο και ρολόι Wear OS: χάρτες, διαδρομές και φωνητική καθοδήγηση ακόμη και όπου δεν υπάρχει σήμα."},
+ hr:{place:"Mjesto",from:"Poslano iz FluxoNava",copy:"Kopiraj",copied:"Kopirano",gmaps:"Otvori u Google kartama",other:"Otvori u drugoj aplikaciji s kartama",fluxo:"Otvori u FluxoNavu",play:"Preuzmi na Google Playu",bad:"U ovoj poveznici nema mjesta – zamolite da je pošalju ponovno.",coords:"Koordinate",
+  promo:"FluxoNav — navigator bez interneta za telefon i sat s Wear OS-om: karte, rute i glasovne upute čak i tamo gdje nema signala."},
+ ro:{place:"Loc",from:"Trimis din FluxoNav",copy:"Copiază",copied:"Copiat",gmaps:"Deschide în Google Maps",other:"Deschide în altă aplicație de hărți",fluxo:"Deschide în FluxoNav",play:"Descarcă din Google Play",bad:"Linkul nu conține niciun loc – cereți să fie trimis din nou.",coords:"Coordonate",
+  promo:"FluxoNav — un navigator fără internet pentru telefon și ceasul Wear OS: hărți, rute și ghidare vocală chiar și acolo unde nu există semnal."}
+};
+var PLAY = "https://play.google.com/store/apps/details?id=fi.sarmat.trailnav";
+
+function pick() {
+  var ls = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || "en"];
+  for (var i = 0; i < ls.length; i++) {
+    var x = String(ls[i]).toLowerCase();
+    if (x === "pt-pt" || x === "pt-ao" || x === "pt-mz") return "pt-PT";
+    var b = x.split("-")[0];
+    if (b === "nb" || b === "nn" || b === "no") return "da";
+    if (T[b]) return b;
+  }
+  return "en";
+}
+
+function place() {
+  var re = /^(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)(?:,(.*))?$/, m = null, raw = null;
+  var h = location.hash.replace(/^#/, "");
+  m = re.exec(h);
+  if (m) raw = m[3];
+  if (!m) {                                   // the app's own form (?ll=…&n=…), when someone opens it in a browser
+    var q = new URLSearchParams(location.search), ll = q.get("ll");
+    if (ll) { m = re.exec(ll); if (m) raw = q.get("n") ? encodeURIComponent(q.get("n")) : null; }
+  }
+  if (!m) return null;
+  var lat = parseFloat(m[1]), lon = parseFloat(m[2]);
+  if (!(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) || (lat === 0 && lon === 0)) return null;
+  var name = null;
+  if (raw) {
+    try { name = decodeURIComponent(raw); } catch (e) { name = raw; }
+    name = name.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 80) || null;
+  }
+  return { lat: lat, lon: lon, name: name };
+}
+
+function show() {
+  var lang = pick(), t = T[lang], p = place(), android = /Android/i.test(navigator.userAgent);
+  document.documentElement.lang = lang;
+  document.getElementById("from").textContent = t.from;
+  document.getElementById("promo").textContent = t.promo;
+  document.getElementById("play").textContent = t.play;
+  document.getElementById("place").classList.toggle("hide", !p);
+  document.getElementById("nothing").classList.toggle("hide", !!p);
+  if (!p) { document.getElementById("bad").textContent = t.bad; document.title = "FluxoNav"; return; }
+  var la = p.lat.toFixed(5), lo = p.lon.toFixed(5), title = p.name || t.place;
+  document.title = title + " · FluxoNav";
+  document.getElementById("name").textContent = title;
+  var co = document.getElementById("coords");
+  co.textContent = la + ", " + lo;
+  co.title = t.coords;
+  var copy = document.getElementById("copy");
+  copy.textContent = t.copy;
+  copy.onclick = function () {
+    var done = function () { copy.textContent = t.copied; setTimeout(function () { copy.textContent = t.copy; }, 2000); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(la + ", " + lo).then(done, function () {});
+    else { var r = document.createRange(); r.selectNodeContents(co); var s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+  };
+  // The map picture from OpenStreetMap, ~1.3 km across, the place marked.
+  var dLat = 0.006, dLon = 0.006 / Math.max(0.2, Math.cos(p.lat * Math.PI / 180));
+  document.getElementById("map").src = "https://www.openstreetmap.org/export/embed.html?bbox=" +
+    (p.lon - dLon).toFixed(5) + "," + (p.lat - dLat).toFixed(5) + "," + (p.lon + dLon).toFixed(5) + "," + (p.lat + dLat).toFixed(5) +
+    "&layer=mapnik&marker=" + la + "," + lo;
+  var g = document.getElementById("gmaps");
+  g.textContent = t.gmaps;
+  g.href = "https://www.google.com/maps/search/?api=1&query=" + la + "," + lo;
+  var n = encodeURIComponent(title);
+  var o = document.getElementById("other"), f = document.getElementById("fluxo");
+  o.classList.toggle("hide", !android);
+  f.classList.toggle("hide", !android);
+  o.textContent = t.other;
+  o.href = "geo:" + la + "," + lo + "?q=" + la + "," + lo + "(" + n + ")";
+  f.textContent = t.fluxo;
+  // FluxoNav if it is on this phone (the place goes to it inside the phone), else its page in Google Play.
+  f.href = "intent://sarmat0808.github.io/FluxoNav-maps/p/?ll=" + la + "," + lo + (p.name ? "&n=" + encodeURIComponent(p.name) : "") +
+    "#Intent;scheme=https;package=fi.sarmat.trailnav;S.browser_fallback_url=" + encodeURIComponent(PLAY) + ";end";
+}
+window.addEventListener("hashchange", show);
+show();
+</script>
+</body>
+</html>
