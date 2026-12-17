@@ -10,6 +10,8 @@ country's level from countries.json), each written as a Mapsforge map by the wor
       natural=nosea, a sea rectangle around it as natural=sea (as the Mapsforge maps are made)
   python3 tools/regions.py catalog OUT MAPS TAG REPO OLD_CATALOG NEW_CATALOG
       the maps written → their sizes, sha256 and addresses in the catalogue of all countries (catalog.json)
+  python3 tools/regions.py list CATALOG MAPS.md
+      the catalogue as a page to read (MAPS.md)
 """
 import datetime
 import hashlib
@@ -229,26 +231,39 @@ def sha256(path):
     return h.hexdigest()
 
 
+def whole(path):
+    """Is it a Mapsforge map written to its end? Its header: «mapsforge binary OSM», two ints, the size of the file."""
+    with open(path, "rb") as h:
+        head = h.read(36)
+    return head[:20] == b"mapsforge binary OSM" and int.from_bytes(head[28:36], "big") == os.path.getsize(path)
+
+
 def catalog(out, maps, tag, repo, old_path, new_path):
     regions = json.load(open(os.path.join(out, "regions.json"), encoding="utf-8"))
     country = tag.split("-")[0]
+    try:
+        cat = json.load(open(old_path, encoding="utf-8"))
+    except Exception:
+        cat = {"version": 1, "countries": {}}
+    old_maps = cat.get("countries", {}).get(country, {}).get("maps", [])
+    before = {m["id"]: m["size"] for m in old_maps}
     items = []
     for r in regions:
         f = os.path.join(maps, r["id"] + ".map")
         if not os.path.isfile(f):
             print("missing:", f)
             continue
+        # a map cut short, or made of a bad extract, must not reach the phones: the one from before stays
+        was = before.get(r["id"], 0)
+        if not whole(f) or os.path.getsize(f) < was * 0.7:
+            print("not taken (%d bytes, before %d):" % (os.path.getsize(f), was), f)
+            continue
         items.append({"id": r["id"], "iso": r["iso"], "names": r["names"], "box": r["box"], "shape": r.get("shape", []),
                       "file": r["id"] + ".map", "size": os.path.getsize(f), "sha256": sha256(f),
                       "url": "https://github.com/%s/releases/download/%s/%s.map" % (repo, tag, r["id"])})
-    try:
-        cat = json.load(open(old_path, encoding="utf-8"))
-    except Exception:
-        cat = {"version": 1, "countries": {}}
     # A region not written this time (its runner failed, or only some regions were rebuilt) keeps its map from the
     # catalogue before (its own release stays): the app finds each map by its own URL, so nothing goes missing.
     new_ids = {i["id"] for i in items}
-    old_maps = cat.get("countries", {}).get(country, {}).get("maps", [])
     kept = [m for m in old_maps if m.get("id") not in new_ids]
     for m in kept:
         print("kept from before:", m.get("id"), m.get("url"))
@@ -264,6 +279,26 @@ def catalog(out, maps, tag, repo, old_path, new_path):
     print("%s: %d maps written, %d kept from before, %.1f MB new" % (country, len(items), len(kept), sum(i["size"] for i in items) / 1e6))
 
 
+def list_maps(cat_path, md_path):
+    """MAPS.md: the latest maps of every country, with their dates — a page to read, and the month's commit."""
+    cat = json.load(open(cat_path, encoding="utf-8"))
+    conf = json.load(open("countries.json", encoding="utf-8"))
+    rows = ["# The latest maps / Свежие карты", "",
+            "For the FluxoNav navigator, in the Mapsforge format. Map data © OpenStreetMap contributors, ODbL 1.0 —",
+            "https://www.openstreetmap.org/copyright. How they are made: [README.md](README.md).", ""]
+    for c, v in sorted(cat["countries"].items()):
+        title = conf.get(c, {}).get("geofabrik", c).split("/")[-1].replace("-", " ").title()
+        rows += ["## " + title, "", "| Region | Регион | Date | MB | Map |", "|---|---|---|---:|---|"]
+        for m in v["maps"]:
+            names, day = m["names"], m["url"].split("/")[-2][-8:]   # …/fi-20261217/fi-uusimaa.map
+            rows.append("| %s | %s | %s-%s-%s | %.1f | [%s](%s) |" % (
+                names.get("en") or names["default"], names.get("ru") or names["default"], day[:4], day[4:6], day[6:],
+                m["size"] / 1048576, m["file"], m["url"]))
+        rows.append("")
+    with open(md_path, "w", encoding="utf-8") as w:
+        w.write("\n".join(rows))
+
+
 if __name__ == "__main__":
     cmd, args = sys.argv[1], sys.argv[2:]
     if cmd == "split":
@@ -272,5 +307,7 @@ if __name__ == "__main__":
         land(*args)
     elif cmd == "catalog":
         catalog(*args)
+    elif cmd == "list":
+        list_maps(*args)
     else:
         sys.exit(__doc__)

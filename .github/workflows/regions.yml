@@ -1,18 +1,22 @@
 name: Regional maps
 
-# A country's regions as Mapsforge maps (see README.md): run by hand for a country of countries.json.
+# A country's regions as Mapsforge maps (see README.md): Finland by itself once a month, any country of countries.json by hand.
 #  1. «split»: the country's data cut into its regions, with land and sea — the pieces go to a working release, with
 #     the map writer (osmosis, mapsforge-map-writer) fetched once for all the regions;
 #  2. «map»: every region on a runner of its own (at the same time), its map uploaded to «<country>-<date>» as soon as
 #     it is written (the progress is seen in that release);
 #  3. «catalog»: catalog.json in the release «catalog» lists the latest maps of every country; the working release goes.
-#     A region whose map was not written this time keeps its map from before in the catalogue (nothing goes missing).
+#     A region whose map was not written this time (or came out cut short) keeps its map from before in the catalogue:
+#     nothing goes missing. MAPS.md is the same list as a page to read.
 # «only» (a region's id, e.g. fi-north-savo): a test of one region — its map goes to the release «test-<id>», the
 # catalogue (what the app downloads) does not change.
 # «regions» (ids with commas, e.g. fi-satakunta,fi-south-karelia): only these regions are made again — into the
 # country's release of today (made if there is none; never emptied) and into the catalogue; the others stay as they are.
 # The houses keep their street (addr:street, tools/tag_mapping.py): the app's offline address search reads it.
 on:
+  schedule:
+    - cron: "23 1 4 * *"   # the 4th of every month, at night in Europe: the app shows its users the newer maps
+    - cron: "11 4 17 12 *"   # the first one, 17.12.2026 (this line goes when it has begun)
   workflow_dispatch:
     inputs:
       country:
@@ -31,9 +35,13 @@ on:
 permissions:
   contents: write
 
+# One build at a time: two of them would take the pieces of each other from the working release.
+concurrency:
+  group: regional-maps
+
 env:
   GH_TOKEN: ${{ github.token }}
-  COUNTRY: ${{ inputs.country }}
+  COUNTRY: ${{ inputs.country || 'fi' }}   # no inputs on schedule
   ONLY: ${{ inputs.only }}
   REGIONS: ${{ inputs.regions }}
 
@@ -46,7 +54,7 @@ jobs:
       tag: ${{ steps.list.outputs.tag }}
       work: ${{ steps.list.outputs.work }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Tools (osmium, GDAL)
         run: |
@@ -133,11 +141,11 @@ jobs:
             gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
             gh release create "$TAG" out/regions.json --title "$TAG (test)" --latest=false --prerelease \
               --notes "A test map ($ONLY), not in the catalogue. Map data © OpenStreetMap contributors, ODbL 1.0 — openstreetmap.org/copyright"
-          elif [ -n "$REGIONS" ] && gh release view "$TAG" > /dev/null 2>&1; then
-            # today's release of the country is there: its other maps stay, these are written over
+          elif gh release view "$TAG" > /dev/null 2>&1; then
+            # today's release of the country is there, the catalogue may lead to it: its maps stay till the new ones are
+            # written over them
             gh release upload "$TAG" out/regions.json --clobber
           else
-            [ -n "$REGIONS" ] || gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
             gh release create "$TAG" out/regions.json --title "$TAG" --latest=false \
               --notes "Regional maps ($COUNTRY). Map data © OpenStreetMap contributors, ODbL 1.0 — openstreetmap.org/copyright"
           fi
@@ -155,9 +163,9 @@ jobs:
       matrix:
         region: ${{ fromJSON(needs.split.outputs.regions) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -224,14 +232,18 @@ jobs:
     if: always() && needs.split.result == 'success' && inputs.only == ''
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: The catalogue (the maps written), the working release removed
         env:
           TAG: ${{ needs.split.outputs.tag }}
         run: |
           mkdir -p out maps old
-          gh release download "$TAG" -D out -p regions.json
+          for n in 1 2 3 4 5 6; do
+            gh release download "$TAG" -D out --clobber -p regions.json && break
+            [ "$n" = 6 ] && exit 1
+            sleep 30
+          done
           # only this run's regions (with «regions» the release holds other maps too)
           for id in $(python3 -c "import json; print(' '.join(r['id'] for r in json.load(open('out/regions.json'))))"); do
             for n in 1 2 3 4; do
@@ -241,15 +253,38 @@ jobs:
             done
           done
           ls -la maps
-          gh release download catalog -p catalog.json -D old 2>/dev/null || true
+          # The catalogue from before is a must: without it the maps not written this time and the other countries would
+          # be gone from the app's list (a download that failed was taken for «there is no catalogue yet»).
+          for n in 1 2 3 4 5 6; do
+            gh release download catalog -p catalog.json -D old --clobber && break
+            [ "$n" = 6 ] && exit 1
+            echo "no catalogue from before ($n), again in 30 s"; sleep 30
+          done
           python3 tools/regions.py catalog out maps "$TAG" "$GITHUB_REPOSITORY" old/catalog.json catalog.json
-          if gh release view catalog > /dev/null 2>&1; then
-            gh release upload catalog catalog.json --clobber
-          else
-            gh release create catalog catalog.json --title "Catalog" --latest=false \
-              --notes "The list of the latest maps of every country (catalog.json), read by the FluxoNav app."
-          fi
+          for n in 1 2 3 4 5 6; do
+            gh release upload catalog catalog.json --clobber && break
+            [ "$n" = 6 ] && exit 1
+            echo "upload failed ($n), again in 30 s"; sleep 30
+          done
           gh release delete-asset "$TAG" regions.json --yes || true
+
+      # GitHub switches a public repository's schedule off after 60 days without a commit: the list of the maps is one a month
+      - name: The list of the maps (MAPS.md)
+        run: |
+          python3 tools/regions.py list catalog.json MAPS.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add MAPS.md
+          git commit -q -m "Maps of $(date -u +%Y-%m-%d)" || exit 0
+          for n in 1 2 3 4 5 6; do
+            git pull --rebase -q && git push -q && exit 0
+            sleep 30
+          done
+          exit 1
+
+      - name: The working release removed
+        if: always()
+        run: |
           gh release delete "work-$COUNTRY" --yes --cleanup-tag || true
 
   test-cleanup:

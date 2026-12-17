@@ -6,6 +6,9 @@ made from OpenStreetMap data, in the Mapsforge format.
 Бесплатные офлайн-карты для навигатора FluxoNav (телефон и часы): страны по регионам, из данных OpenStreetMap,
 в формате Mapsforge.
 
+**[The latest maps / Свежие карты → MAPS.md](MAPS.md)** — Finland is made anew every month, on the 4th /
+Финляндия собирается заново каждый месяц, 4-го числа.
+
 ## Licences / Лицензии
 
 - **Map data © OpenStreetMap contributors** — https://www.openstreetmap.org/copyright. The map files are made available
@@ -17,8 +20,8 @@ made from OpenStreetMap data, in the Mapsforge format.
 
 ## How the maps are made
 
-[`.github/workflows/regions.yml`](.github/workflows/regions.yml), run by hand for a country of
-[`countries.json`](countries.json):
+[`.github/workflows/regions.yml`](.github/workflows/regions.yml), by itself on the 4th of every month for Finland or
+by hand for any country of [`countries.json`](countries.json):
 
 1. the country's OpenStreetMap extract from Geofabrik;
 2. its regions — OpenStreetMap's own administrative boundaries at the country's level
@@ -28,5 +31,6 @@ made from OpenStreetMap data, in the Mapsforge format.
    mapping with the street of an address kept on houses and address points — [`tools/tag_mapping.py`](tools/tag_mapping.py),
    for the app's offline address search);
 5. published as a release `<country>-<date>`; `catalog.json` in the release `catalog` lists the latest maps of every
-   country (names, boxes, sizes, sha256, addresses). A region whose map was not written in a run keeps its map from
-   before in the catalogue; the input `regions` (ids with commas) makes only those regions again.
+   country (names, boxes, sizes, sha256, addresses), [`MAPS.md`](MAPS.md) is the same list as a page to read. A region
+   whose map was not written in a run, or came out cut short, keeps its map from before in the catalogue; the input
+   `regions` (ids with commas) makes only those regions again.
