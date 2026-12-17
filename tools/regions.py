@@ -10,8 +10,9 @@ country's level from countries.json), each written as a Mapsforge map by the wor
       natural=nosea, a sea rectangle around it as natural=sea (as the Mapsforge maps are made)
   python3 tools/regions.py catalog OUT MAPS TAG REPO OLD_CATALOG NEW_CATALOG
       the maps written → their sizes, sha256 and addresses in the catalogue of all countries (catalog.json)
-  python3 tools/regions.py due CATALOG COUNTRY [YYYYMMDD]
-      what a scheduled build has to make: «all», the ids (with commas) of the maps not of this month, or nothing
+  python3 tools/regions.py due CATALOG COUNTRY RUNS.json [YYYYMMDDHHMM]
+      what the monthly clock has to start now (monthly.yml): «all», the ids (with commas) of the maps not of this month,
+      or nothing; RUNS.json: the latest builds
   python3 tools/regions.py list CATALOG MAPS.md
       the catalogue as a page to read (MAPS.md)
 """
@@ -286,11 +287,33 @@ def day_of(m):
     return m["url"].split("/")[-2][-8:]
 
 
-def due(cat_path, country, today=None):
-    month = (today or datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d"))[:6]
+FIRST_DAY, LAST_DAY = 4, 10   # of a month: when its maps are made; later the clock only tells what is missing
+BUILDS, APART = 3, 20         # no more builds a month than this, and the hours between them
+
+
+def due(cat_path, country, runs_path, now=None):
+    """What to start now — printed; why not — said on stderr (the run's log)."""
+    now = datetime.datetime.strptime(now, "%Y%m%d%H%M") if now else datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
     maps = json.load(open(cat_path, encoding="utf-8")).get("countries", {}).get(country, {}).get("maps", [])
-    old = [m["id"] for m in maps if day_of(m)[:6] < month]
-    print("all" if len(old) == len(maps) else ",".join(old))
+    old = [m["id"] for m in maps if day_of(m)[:6] < now.strftime("%Y%m")]
+    if maps and not old:
+        return print("nothing to make: all %d maps are of this month" % len(maps), file=sys.stderr)
+    what = "all" if len(old) == len(maps) else ",".join(old)
+    if now.day < FIRST_DAY:
+        return print("not yet: the maps are made from the %dth on (%s)" % (FIRST_DAY, what), file=sys.stderr)
+    runs = json.load(open(runs_path, encoding="utf-8"))
+    if any(r["status"] != "completed" for r in runs):
+        return print("a build is going on (%s)" % what, file=sys.stderr)
+    if now.day > LAST_DAY:
+        sys.exit("still of the month before: %s — start «Regional maps» by hand" % what)
+    # the clock's own builds of this month (those started by hand do not count)
+    mine = [datetime.datetime.strptime(r["created_at"], "%Y-%m-%dT%H:%M:%SZ") for r in runs if r["actor"] == "github-actions[bot]"]
+    mine = [d for d in mine if (d.year, d.month) == (now.year, now.month)]
+    if len(mine) >= BUILDS:
+        return print("%d builds this month already, still to make: %s" % (len(mine), what), file=sys.stderr)
+    if mine and now - max(mine) < datetime.timedelta(hours=APART):
+        return print("tried at %s, again a day later: %s" % (max(mine), what), file=sys.stderr)
+    print(what)
 
 
 def list_maps(cat_path, md_path):

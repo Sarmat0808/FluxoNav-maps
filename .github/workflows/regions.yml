@@ -1,7 +1,8 @@
 name: Regional maps
+run-name: "Maps: ${{ inputs.country }}, ${{ inputs.only && format('a test of {0}', inputs.only) || inputs.regions || 'all the regions' }}"
 
-# A country's regions as Mapsforge maps (see README.md): Finland by itself once a month, any country of countries.json by hand.
-#  0. «due»: what is to be made — by hand what was asked for, on schedule the maps that are not of this month;
+# A country's regions as Mapsforge maps (see README.md): any country of countries.json by hand; Finland is started every
+# month by the clock, monthly.yml.
 #  1. «split»: the country's data cut into its regions, with land and sea — the pieces go to a working release, with
 #     the map writer (osmosis, mapsforge-map-writer) fetched once for all the regions;
 #  2. «map»: every region on a runner of its own (at the same time), its map uploaded to «<country>-<date>» as soon as
@@ -15,13 +16,6 @@ name: Regional maps
 # country's release of today (made if there is none; never emptied) and into the catalogue; the others stay as they are.
 # The houses keep their street (addr:street, tools/tag_mapping.py): the app's offline address search reads it.
 on:
-  schedule:
-    # The 4th of every month, at night in Europe: the app shows its users the newer maps. The 5th and the 6th make only
-    # what is not of this month yet (as a rule nothing, «due»): GitHub may drop a scheduled run when it is busy, and a
-    # region's runner may fail.
-    - cron: "23 1 4-6 * *"
-    - cron: "37 8-11 17 12 *"   # a trial of the schedule on one region, 17.12.2026 (goes when it has begun, with «TRIAL»)
-    - cron: "52 8-11 17 12 *"   # … and of a night with nothing to make (goes too)
   workflow_dispatch:
     inputs:
       country:
@@ -46,47 +40,14 @@ concurrency:
 
 env:
   GH_TOKEN: ${{ github.token }}
-  COUNTRY: ${{ inputs.country || 'fi' }}   # no inputs on schedule
+  COUNTRY: ${{ inputs.country }}
   ONLY: ${{ inputs.only }}
   REGIONS: ${{ inputs.regions }}
 
 jobs:
-  due:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    outputs:
-      regions: ${{ steps.due.outputs.regions }}   # «all», ids with commas, or nothing
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: What is to be made
-        id: due
-        env:
-          SCHEDULE: ${{ github.event.schedule }}
-          TRIAL: "37 8-11 17 12 *"
-        run: |
-          if [ "$GITHUB_EVENT_NAME" != schedule ]; then
-            DUE="${REGIONS:-all}"
-          elif [ "$SCHEDULE" = "$TRIAL" ]; then
-            DUE=fi-aland-islands
-          else
-            for n in 1 2 3 4 5 6; do
-              gh release download catalog -p catalog.json --clobber && break
-              [ "$n" = 6 ] && exit 1
-              echo "no catalogue ($n), again in 30 s"; sleep 30
-            done
-            DUE=$(python3 tools/regions.py due catalog.json "$COUNTRY")
-          fi
-          echo "to make: ${DUE:-nothing, all the maps are of this month}"
-          echo "regions=$DUE" >> "$GITHUB_OUTPUT"
-
   split:
-    needs: due
-    if: needs.due.outputs.regions != ''
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    env:
-      REGIONS: ${{ needs.due.outputs.regions != 'all' && needs.due.outputs.regions || '' }}
     outputs:
       regions: ${{ steps.list.outputs.regions }}
       tag: ${{ steps.list.outputs.tag }}
@@ -194,7 +155,7 @@ jobs:
   map:
     needs: split
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 350   # South Savo took 183 minutes on 17.12.2026; a runner's own limit is 360
     strategy:
       fail-fast: false
       max-parallel: 20
@@ -306,7 +267,8 @@ jobs:
           done
           gh release delete-asset "$TAG" regions.json --yes || true
 
-      # GitHub switches a public repository's schedule off after 60 days without a commit: the list of the maps is one a month
+      # GitHub switches a public repository's schedule (monthly.yml) off after 60 days without a commit: the list of the
+      # maps is one a month
       - name: The list of the maps (MAPS.md)
         run: |
           python3 tools/regions.py list catalog.json MAPS.md

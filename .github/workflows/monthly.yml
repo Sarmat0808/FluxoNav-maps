@@ -1,0 +1,61 @@
+name: Monthly maps
+
+# The clock of the maps: from the 4th of every month it starts «Regional maps» (regions.yml) for the maps of Finland that
+# are not of this month yet, so that the app has newer maps to show.
+# Why a clock of its own, with so many hours: GitHub starts scheduled runs late (by hours) or not at all. So every other
+# hour for six days asks «is there something to make?» — seconds when there is not; what is to be made, and when it is too
+# early or enough for now, says «due» (tools/regions.py): one build at a time, one a day, three a month.
+# The 11th only looks: maps still of the month before — the run fails, and GitHub writes to the owner, once a month.
+on:
+  schedule:
+    - cron: "23 */2 4-9 * *"
+    - cron: "23 6 11 * *"
+    - cron: "7,27,47 * 17-19 12 *"   # a trial: does GitHub start it at all? (17.12.2026; goes when it has)
+  workflow_dispatch:
+    inputs:
+      regions:
+        description: "Start these regions of Finland now (ids with commas), to try the clock; empty — as on schedule"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  actions: write   # to start regions.yml
+
+# Two late runs at the same moment must not start two builds.
+concurrency:
+  group: monthly-maps
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      COUNTRY: fi
+      REGIONS: ${{ inputs.regions }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Is there something to make?
+        run: |
+          DUE="$REGIONS"
+          if [ -z "$DUE" ]; then
+            for n in 1 2 3 4 5 6; do
+              gh release download catalog -p catalog.json --clobber \
+                && gh api "repos/$GITHUB_REPOSITORY/actions/workflows/regions.yml/runs?per_page=100" \
+                  --jq '[.workflow_runs[] | {status, created_at, actor: .actor.login}]' > runs.json && break
+              [ "$n" = 6 ] && { echo "GitHub does not answer: the next hour asks again"; exit 0; }
+              echo "no answer ($n), again in 30 s"; sleep 30
+            done
+            DUE=$(python3 tools/regions.py due catalog.json "$COUNTRY" runs.json)
+          fi
+          [ -n "$DUE" ] || exit 0
+          echo "to make: $DUE"
+          [ "$DUE" = all ] && DUE=""
+          for n in 1 2 3 4 5 6; do
+            gh workflow run regions.yml -R "$GITHUB_REPOSITORY" -f country="$COUNTRY" -f regions="$DUE" && break
+            [ "$n" = 6 ] && { echo "not started: the next hour tries again"; exit 0; }
+            echo "not started ($n), again in 30 s"; sleep 30
+          done
+          sleep 60   # in the list of the builds by then: the next run of the clock must know of it
