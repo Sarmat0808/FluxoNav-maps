@@ -43,6 +43,8 @@ env:
   COUNTRY: ${{ inputs.country }}
   ONLY: ${{ inputs.only }}
   REGIONS: ${{ inputs.regions }}
+  # curl: a server that has fallen silent is left after two minutes and asked again, not waited for till the job's end
+  PATIENCE: --connect-timeout 30 --speed-limit 50000 --speed-time 120
 
 jobs:
   split:
@@ -68,7 +70,7 @@ jobs:
           get() {  # get <file> <address>…: from the first address that gives it
             f=$1; shift
             for u in "$@"; do
-              curl -sSfL --retry 6 --retry-all-errors --retry-delay 20 -o "$f" "$u" && return 0
+              curl -sSfL $PATIENCE --retry 6 --retry-all-errors --retry-delay 20 -o "$f" "$u" && return 0
               echo "not from $u"
             done
             return 1
@@ -87,8 +89,8 @@ jobs:
           path=$(python3 -c "import json,os; print(json.load(open('countries.json'))[os.environ['COUNTRY']]['geofabrik'])")
           # Geofabrik once refused the connection for a minute (curl 7, 01.12.2026): longer retries, then the same
           # OpenStreetMap data from the extracts of openstreetmap.fr
-          curl -sfL --retry 12 --retry-all-errors --retry-delay 30 -o country.osm.pbf "https://download.geofabrik.de/$path-latest.osm.pbf" \
-            || curl -sfL --retry 6 --retry-all-errors --retry-delay 30 -o country.osm.pbf "https://download.openstreetmap.fr/extracts/$path-latest.osm.pbf"
+          curl -sfL $PATIENCE --retry 12 --retry-all-errors --retry-delay 30 -o country.osm.pbf "https://download.geofabrik.de/$path-latest.osm.pbf" \
+            || curl -sfL $PATIENCE --retry 6 --retry-all-errors --retry-delay 30 -o country.osm.pbf "https://download.openstreetmap.fr/extracts/$path-latest.osm.pbf"
           ls -la country.osm.pbf
 
       - name: Its regions (OpenStreetMap's own boundaries)
@@ -115,7 +117,7 @@ jobs:
 
       - name: Land and sea (osmdata.openstreetmap.de)
         run: |
-          curl -sfL --retry 5 --retry-all-errors --retry-delay 10 -o land.zip https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip
+          curl -sfL $PATIENCE --retry 5 --retry-all-errors --retry-delay 10 -o land.zip https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip
           unzip -q land.zip && rm land.zip
           python3 tools/regions.py land out land-polygons-split-4326/land_polygons.shp
           rm -rf land-polygons-split-4326
