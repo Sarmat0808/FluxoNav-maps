@@ -20,8 +20,9 @@ made from OpenStreetMap data, in the Mapsforge format.
 
 ## How the maps are made
 
-[`.github/workflows/regions.yml`](.github/workflows/regions.yml), by itself on the 4th of every month for Finland or
-by hand for any country of [`countries.json`](countries.json):
+[`.github/workflows/regions.yml`](.github/workflows/regions.yml), by itself on the 4th of every month for Finland (the
+5th and the 6th make up for the maps that did not come out) or by hand for any country of
+[`countries.json`](countries.json):
 
 1. the country's OpenStreetMap extract from Geofabrik;
 2. its regions — OpenStreetMap's own administrative boundaries at the country's level

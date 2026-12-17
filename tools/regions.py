@@ -10,6 +10,8 @@ country's level from countries.json), each written as a Mapsforge map by the wor
       natural=nosea, a sea rectangle around it as natural=sea (as the Mapsforge maps are made)
   python3 tools/regions.py catalog OUT MAPS TAG REPO OLD_CATALOG NEW_CATALOG
       the maps written → their sizes, sha256 and addresses in the catalogue of all countries (catalog.json)
+  python3 tools/regions.py due CATALOG COUNTRY [YYYYMMDD]
+      what a scheduled build has to make: «all», the ids (with commas) of the maps not of this month, or nothing
   python3 tools/regions.py list CATALOG MAPS.md
       the catalogue as a page to read (MAPS.md)
 """
@@ -279,6 +281,18 @@ def catalog(out, maps, tag, repo, old_path, new_path):
     print("%s: %d maps written, %d kept from before, %.1f MB new" % (country, len(items), len(kept), sum(i["size"] for i in items) / 1e6))
 
 
+def day_of(m):
+    """The day a map was made, YYYYMMDD: its release's name ends with it (…/fi-20261217/fi-uusimaa.map)."""
+    return m["url"].split("/")[-2][-8:]
+
+
+def due(cat_path, country, today=None):
+    month = (today or datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d"))[:6]
+    maps = json.load(open(cat_path, encoding="utf-8")).get("countries", {}).get(country, {}).get("maps", [])
+    old = [m["id"] for m in maps if day_of(m)[:6] < month]
+    print("all" if len(old) == len(maps) else ",".join(old))
+
+
 def list_maps(cat_path, md_path):
     """MAPS.md: the latest maps of every country, with their dates — a page to read, and the month's commit."""
     cat = json.load(open(cat_path, encoding="utf-8"))
@@ -290,7 +304,7 @@ def list_maps(cat_path, md_path):
         title = conf.get(c, {}).get("geofabrik", c).split("/")[-1].replace("-", " ").title()
         rows += ["## " + title, "", "| Region | Регион | Date | MB | Map |", "|---|---|---|---:|---|"]
         for m in v["maps"]:
-            names, day = m["names"], m["url"].split("/")[-2][-8:]   # …/fi-20261217/fi-uusimaa.map
+            names, day = m["names"], day_of(m)
             rows.append("| %s | %s | %s-%s-%s | %.1f | [%s](%s) |" % (
                 names.get("en") or names["default"], names.get("ru") or names["default"], day[:4], day[4:6], day[6:],
                 m["size"] / 1048576, m["file"], m["url"]))
@@ -307,6 +321,8 @@ if __name__ == "__main__":
         land(*args)
     elif cmd == "catalog":
         catalog(*args)
+    elif cmd == "due":
+        due(*args)
     elif cmd == "list":
         list_maps(*args)
     else:
