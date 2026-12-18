@@ -6,8 +6,9 @@ Before (the app's road data, BRouter) only cameras drawn as a point ON the road 
 way itself, on the device: nothing of where you are leaves it. Made once a month by the clock (monthly.yml).
 
   python3 tools/cameras.py query > query.txt                 the Overpass query (CSV with tabs: id, lat, lon, direction,
-                                                              camera:direction)
-  python3 tools/cameras.py build ANSWER.csv OUT.bin YYYYMMDD  the file (gzip), its sizes printed
+                                                              camera:direction, the time of the camera's last edit)
+  python3 tools/cameras.py build ANSWER.csv OUT.bin YYYYMMDD  the file (gzip), its sizes printed; exit 1 when the server's
+                                                              data are old (its newest edit over STALE days before the day)
   python3 tools/cameras.py check OUT.bin [OLD.json]           exit 1: too few cameras (an answer cut short), or a lot
                                                               fewer than last time
   python3 tools/cameras.py json OUT.bin URL                   cameras.json (date, count, size, sha256, url) to stdout
@@ -36,11 +37,14 @@ MAGIC = b"FNCAM1"
 UNKNOWN = 0xFFFF
 FEWEST = 30_000      # the world had 79 782 in 12.2026: fewer — the answer was cut short
 SHRINK = 0.9         # and no fewer than 90 % of the last file's
+# A server whose newest camera edit is older than this (days) has old data: 18.12.2026 one mirror answered with the state
+# of about June (76 318 cameras, 8 949 newer ones missing) while the world's cameras get some 50 edits a day.
+STALE = 7
 
-QUERY = """[out:csv(::id,::lat,::lon,direction,"camera:direction";false)][timeout:900];
+QUERY = """[out:csv(::id,::lat,::lon,direction,"camera:direction",::timestamp;false)][timeout:900];
 rel["type"="enforcement"]["enforcement"~"^(maxspeed|average_speed)$"]->.e;
 (node["highway"="speed_camera"]; node(r.e:"device"););
-out qt;
+out meta qt;
 """
 
 POINTS = {"N": 0, "NNE": 22.5, "NE": 45, "ENE": 67.5, "E": 90, "ESE": 112.5, "SE": 135, "SSE": 157.5,
@@ -81,8 +85,9 @@ def cell(lat6, lon6):
 
 
 def parse(path):
-    """The answer of Overpass → {id: (lat6, lon6, direction)}; an error in it — exit."""
+    """The answer of Overpass → ({id: (lat6, lon6, direction)}, the newest edit «YYYY-MM-DDThh:mm:ssZ» or ""); an error — exit."""
     out = {}
+    newest = ""
     with open(path, encoding="utf-8") as f:
         for n, line in enumerate(f, 1):
             line = line.rstrip("\n")
@@ -101,7 +106,9 @@ def parse(path):
                 continue
             d = direction(p[3] if len(p) > 3 else "", p[4] if len(p) > 4 else "")
             out[oid] = (int(round(lat * 1e6)), int(round(lon * 1e6)), d)
-    return out
+            if len(p) > 5 and p[5].strip() > newest:
+                newest = p[5].strip()
+    return out, newest
 
 
 def encode(cams, date):
@@ -133,12 +140,19 @@ def main():
     if a[0] == "query":
         sys.stdout.write(QUERY)
     elif a[0] == "build":
-        cams = parse(a[1])
+        cams, newest = parse(a[1])
+        try:
+            day = datetime.date(int(a[3][:4]), int(a[3][4:6]), int(a[3][6:8]))
+            last = datetime.date(int(newest[:4]), int(newest[5:7]), int(newest[8:10]))
+        except ValueError:
+            sys.exit(f"no time of the last edit in the answer ({newest[:20] or 'none'}): how old the data are is not known")
+        if (day - last).days > STALE:
+            sys.exit(f"{len(cams)} cameras, but the server's data are old: its newest edit is of {last}")
         data, n = encode(cams, a[3])
         with open(a[2], "wb") as f:
             f.write(data)
         known = sum(1 for c in cams.values() if c[2] != UNKNOWN)
-        print(f"{n} cameras ({known} with a direction), {len(data)} bytes")
+        print(f"{n} cameras ({known} with a direction), {len(data)} bytes, the newest edit of {last}")
     elif a[0] == "check":
         date, rows = decode(a[1])
         old = 0

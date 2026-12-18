@@ -83,7 +83,8 @@ jobs:
       - name: The cameras of this month
         run: |
           gh release download catalog -p cameras.json --clobber || rm -f cameras.json
-          if [ "$FORCE" != "true" ] && [ -z "$(python3 tools/cameras.py due cameras.json)" ]; then
+          DUE="$(python3 tools/cameras.py due cameras.json)"
+          if [ "$FORCE" != "true" ] && [ -z "$DUE" ]; then
             echo "the cameras are of this month"; exit 0
           fi
           python3 tools/cameras.py query > query.txt
@@ -100,7 +101,8 @@ jobs:
             sleep $((60 * n))
           done
           if [ -z "$ok" ]; then
-            [ "$(date -u +%d)" -gt 10 ] && { echo "the cameras are still of a month before"; exit 1; }
+            # A failed run mails the owner: only when the cameras are still of a month before after the 10th.
+            [ -n "$DUE" ] && [ "$(date -u +%d)" -gt 10 ] && { echo "the cameras are still of a month before"; exit 1; }
             echo "Overpass did not answer: the clock asks again"; exit 0
           fi
           name="cameras-$(date -u +%Y%m%d).bin"
