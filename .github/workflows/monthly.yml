@@ -17,6 +17,10 @@ on:
         description: "Start these regions of Finland now (ids with commas), to try the clock; empty — as on schedule"
         required: false
         default: ""
+      cameras:
+        description: "Make the file of the speed cameras now, even if it is of this month"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -59,3 +63,53 @@ jobs:
             echo "not started ($n), again in 30 s"; sleep 30
           done
           sleep 60   # in the list of the builds by then: the next run of the clock must know of it
+
+  # 4.00 (18.12.2026: the app knew only the cameras drawn as a point on the road — in Finland 298 of 905, a dashcam warned
+  # of the others): the speed cameras of the whole world from OpenStreetMap — on the road and beside it — once a month
+  # into one small file of the release «catalog» (tools/cameras.py); the app finds the ones on your way itself. Overpass
+  # is often busy: six tries here, and the clock asks again two hours later. Still none of this month on the 11th — the
+  # run fails, and GitHub writes to the owner.
+  cameras:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write   # the file goes into the release «catalog»
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FORCE: ${{ inputs.cameras }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The cameras of this month
+        run: |
+          gh release download catalog -p cameras.json --clobber || rm -f cameras.json
+          if [ "$FORCE" != "true" ] && [ -z "$(python3 tools/cameras.py due cameras.json)" ]; then
+            echo "the cameras are of this month"; exit 0
+          fi
+          python3 tools/cameras.py query > query.txt
+          ok=""
+          for n in 1 2 3 4 5 6; do
+            for url in https://overpass-api.de/api/interpreter https://overpass.kumi.systems/api/interpreter; do
+              [ "$SECONDS" -lt 1800 ] || break 2   # half an hour of tries at most: the job is not killed (a failure mails the owner)
+              if curl -sS --fail --connect-timeout 30 --max-time 960 -A "FluxoNav-maps (github.com/$GITHUB_REPOSITORY)" \
+                   --data-urlencode "data@query.txt" "$url" -o answer.csv \
+                 && python3 tools/cameras.py build answer.csv cameras.bin "$(date -u +%Y%m%d)" \
+                 && python3 tools/cameras.py check cameras.bin cameras.json; then ok=1; break 2; fi
+              echo "no good answer from $url ($n)"
+            done
+            sleep $((60 * n))
+          done
+          if [ -z "$ok" ]; then
+            [ "$(date -u +%d)" -gt 10 ] && { echo "the cameras are still of a month before"; exit 1; }
+            echo "Overpass did not answer: the clock asks again"; exit 0
+          fi
+          name="cameras-$(date -u +%Y%m%d).bin"
+          mv cameras.bin "$name"
+          python3 tools/cameras.py json "$name" "https://github.com/$GITHUB_REPOSITORY/releases/download/catalog/$name" > new.json
+          gh release upload catalog "$name" --clobber
+          cp new.json cameras.json
+          gh release upload catalog cameras.json --clobber
+          # The file before stays for apps that read cameras.json just then; older ones go.
+          gh release view catalog --json assets --jq '.assets[].name' | grep -E '^cameras-[0-9]{8}[.]bin$' | sort -r | tail -n +3 \
+            | while read -r old; do gh release delete-asset catalog "$old" -y; done
+          cat cameras.json
